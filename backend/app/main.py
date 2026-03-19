@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.database import engine, Base
+import app.models  # noqa: F401 - ensure all models are registered for create_all
 from app.api import auth, workspaces, agents
 
 

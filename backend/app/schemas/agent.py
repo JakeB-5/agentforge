@@ -1,15 +1,15 @@
 from datetime import datetime
 from typing import Optional, Dict, List, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AgentCreate(BaseModel):
-    name: str
-    description: Optional[str] = None
-    system_prompt: str = "You are a helpful assistant."
-    model: str = "gpt-4o"
-    temperature: float = 0.7
+    name: str = Field(..., max_length=255)
+    description: Optional[str] = Field(None, max_length=2000)
+    system_prompt: str = Field("You are a helpful assistant.", max_length=50000)
+    model: str = Field("gpt-4o", max_length=100)
+    temperature: float = Field(0.7, ge=0.0, le=2.0)
     tools_config: Optional[Dict[str, Any]] = None
 
 

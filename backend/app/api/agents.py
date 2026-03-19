@@ -140,12 +140,23 @@ async def create_run(
     await db.commit()
     await db.refresh(run)
 
-    # Execute in background using asyncio.create_task
+    # Execute in background with error handling
     async def _run_agent():
-        async with async_session() as session:
-            await execute_agent_run(session, run.id)
+        try:
+            async with async_session() as session:
+                await execute_agent_run(session, run.id)
+        except Exception:
+            # Ensure run doesn't stay stuck in pending/running
+            async with async_session() as session:
+                from sqlalchemy import update
+                await session.execute(
+                    update(AgentRun)
+                    .where(AgentRun.id == run.id)
+                    .values(status="failed", error="Unexpected execution error")
+                )
+                await session.commit()
 
-    asyncio.create_task(_run_agent())
+    background_tasks.add_task(_run_agent)
 
     return run
 
@@ -159,6 +170,12 @@ async def list_runs(
     current_user: User = Depends(get_current_user),
 ):
     await _check_workspace_access(workspace_id, current_user, db)
+    # Verify agent belongs to workspace
+    agent_result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.workspace_id == workspace_id)
+    )
+    if not agent_result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Agent not found")
     result = await db.execute(
         select(AgentRun)
         .where(AgentRun.agent_id == agent_id)
@@ -177,6 +194,12 @@ async def get_run(
     current_user: User = Depends(get_current_user),
 ):
     await _check_workspace_access(workspace_id, current_user, db)
+    # Verify agent belongs to workspace
+    agent_result = await db.execute(
+        select(Agent).where(Agent.id == agent_id, Agent.workspace_id == workspace_id)
+    )
+    if not agent_result.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Agent not found")
     result = await db.execute(
         select(AgentRun).where(AgentRun.id == run_id, AgentRun.agent_id == agent_id)
     )
